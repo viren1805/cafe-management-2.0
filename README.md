@@ -1,6 +1,6 @@
 # The Little Table
 
-A cafe ordering app built with Next.js, Supabase, and Vercel. Guests scan a table QR code, browse the menu, add per-item requests, place an order, follow its status, and call for the bill. Signed-in staff see incoming orders live in the manager and kitchen views.
+A cafe ordering app built with Next.js, Supabase, and Vercel. Guests must scan their table's QR code to set the table number; the menu has no manual table selector. Guests can browse the menu, add per-item requests, place an order, follow its status, and call for the bill. Signed-in staff see incoming orders live in the manager and kitchen views.
 
 ## Run locally
 
@@ -27,7 +27,7 @@ Customer order creation and bill calls go through server API routes. Each order 
 2. In this folder, run `git init`, `git add .`, and `git commit -m "Build cafe ordering app"`, then add the GitHub repository as `origin` and push the branch.
 3. In Vercel, choose **Add New → Project**, import the GitHub repository, and deploy with the Next.js defaults.
 4. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Vercel **Project Settings → Environment Variables** for Production (and Preview if needed), then redeploy.
-5. Open `/manager` on the deployed site and use **Print table QR codes**. The codes point to the deployed domain and preselect tables 1–20.
+5. Open `/manager` on the deployed site and use **Print table QR codes**. The codes point to the deployed domain and supply the table number for tables 1–20; guests must scan one to order.
 
 The repository is ready to connect, but publishing requires your GitHub/Vercel accounts and Supabase project credentials.
 

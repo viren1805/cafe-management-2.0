@@ -118,38 +118,32 @@ a {
   gap: 20px;
 }
 
-.table-select {
-  position: relative;
+.table-badge {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 132px;
-  padding-right: 21px;
 }
 
-.table-select > span {
+.table-badge > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--muted);
   font-size: 8px;
   font-weight: 700;
   letter-spacing: 1.25px;
 }
 
-.table-select select {
-  appearance: none;
-  border: 0;
-  padding: 0;
-  background: transparent;
+.table-badge strong {
   color: var(--ink);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 650;
-  outline: none;
 }
 
-.table-select svg {
-  position: absolute;
-  right: 0;
-  bottom: 3px;
-  pointer-events: none;
+.table-badge-missing > span,
+.table-badge-missing strong {
+  color: #a66030;
 }
 
 .staff-link,
@@ -722,8 +716,10 @@ a {
 
 .cart-table {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 7px;
   padding: 15px 0;
   color: var(--muted);
   font-size: 9px;
@@ -735,14 +731,24 @@ a {
   gap: 6px;
 }
 
-.cart-table select {
-  max-width: 132px;
-  border: 0;
-  background: transparent;
+.cart-table strong {
+  padding-left: 21px;
   color: var(--ink);
-  font-size: 9px;
-  font-weight: 650;
-  text-align: right;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.cart-table-missing {
+  border: 1px solid #ead3c2;
+  border-radius: 3px;
+  padding: 10px;
+  background: #fff8f1;
+  color: #a85230;
+}
+
+.cart-table-missing strong {
+  padding-left: 0;
+  color: #a85230;
 }
 
 .button {

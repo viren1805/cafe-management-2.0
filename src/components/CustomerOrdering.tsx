@@ -6,7 +6,6 @@ import {
   ArrowDown,
   ArrowLeft,
   Check,
-  ChevronDown,
   Clock3,
   Coffee,
   Minus,
@@ -169,7 +168,7 @@ export default function CustomerOrdering() {
     setError("");
     const table = Number(tableNumber);
     if (!Number.isInteger(table) || table < 1 || table > 50) {
-      setError("Choose your table number (1–50) before placing an order.");
+      setError("Scan the QR code on your table first. Your table number comes from the QR code.");
       return;
     }
     if (!cart.length) {
@@ -325,16 +324,10 @@ export default function CustomerOrdering() {
           <span>the little table <small>YOUR NEIGHBOURHOOD CAFE</small></span>
         </Link>
         <div className="topbar-right">
-          <label className="table-select">
-            <span>YOUR TABLE</span>
-            <select value={tableNumber} onChange={(event) => setTableNumber(event.target.value)} aria-label="Choose your table number">
-              <option value="">Choose table</option>
-              {Array.from({ length: 20 }, (_, index) => index + 1).map((table) => (
-                <option key={table} value={table}>Table {table}</option>
-              ))}
-            </select>
-            <ChevronDown size={14} />
-          </label>
+          <div className={`table-badge ${tableNumber ? "" : "table-badge-missing"}`}>
+            <span><UtensilsCrossed size={13} /> {tableNumber ? "YOUR TABLE" : "TABLE QR REQUIRED"}</span>
+            <strong>{tableNumber ? `Table ${tableNumber}` : "Scan to start an order"}</strong>
+          </div>
           <Link className="staff-link" href="/staff">Staff</Link>
         </div>
       </header>
@@ -454,18 +447,13 @@ export default function CustomerOrdering() {
                 ))}
               </div>
               <div className="cart-total"><span>Subtotal <small>Taxes included</small></span><strong>{formatPrice(total)}</strong></div>
-              <div className="cart-table">
-                <span><UtensilsCrossed size={15} /> Serving at</span>
-                <select value={tableNumber} onChange={(event) => setTableNumber(event.target.value)} aria-label="Choose a table for your order">
-                  <option value="">Choose your table</option>
-                  {Array.from({ length: 20 }, (_, index) => index + 1).map((table) => (
-                    <option key={table} value={table}>Table {table}</option>
-                  ))}
-                </select>
+              <div className={`cart-table ${tableNumber ? "" : "cart-table-missing"}`}>
+                <span><UtensilsCrossed size={15} /> {tableNumber ? "Ordering for" : "Table number needed"}</span>
+                <strong>{tableNumber ? `Table ${tableNumber}` : "Scan the QR code on your table"}</strong>
               </div>
               {error && <p className="form-error" role="alert">{error}</p>}
-              <button className="button button-order" type="button" onClick={submitOrder} disabled={placingOrder}>
-                {placingOrder ? "Sending your order…" : <>Send to the kitchen <ArrowDown className="arrow-sideways" size={16} /></>}
+              <button className="button button-order" type="button" onClick={submitOrder} disabled={placingOrder || !tableNumber}>
+                {placingOrder ? "Sending your order…" : tableNumber ? <>Send to the kitchen <ArrowDown className="arrow-sideways" size={16} /></> : "Scan QR to place your order"}
               </button>
               <p className="cart-reassurance"><Check size={13} /> You can call for the bill when you’re ready.</p>
             </>
