@@ -85,6 +85,7 @@ export default function CustomerOrdering() {
   const [tableSessionError, setTableSessionError] = useState("");
   const [sessionDetails, setSessionDetails] = useState<TableSessionSnapshot | null>(null);
   const [showVisitSummary, setShowVisitSummary] = useState(false);
+  const [printAfterSummary, setPrintAfterSummary] = useState(false);
   const [billSending, setBillSending] = useState(false);
   const [billMessage, setBillMessage] = useState("");
 
@@ -161,6 +162,17 @@ export default function CustomerOrdering() {
       window.clearInterval(interval);
     };
   }, [loadTableSession, tableSession]);
+
+  useEffect(() => {
+    if (!printAfterSummary || !showVisitSummary) return;
+    const printTimer = window.setTimeout(() => window.print(), 80);
+    const resetPrintRequest = () => setPrintAfterSummary(false);
+    window.addEventListener("afterprint", resetPrintRequest);
+    return () => {
+      window.clearTimeout(printTimer);
+      window.removeEventListener("afterprint", resetPrintRequest);
+    };
+  }, [printAfterSummary, showVisitSummary]);
 
   function addToCart(item: MenuItem) {
     setCart((current) => {
@@ -405,8 +417,16 @@ export default function CustomerOrdering() {
         </Link>
         <div className="topbar-right">
           {sessionDetails?.orders.length ? (
-            <button type="button" className="visit-summary-link" onClick={() => setShowVisitSummary(true)}>
-              Visit · {sessionDetails.orders.length}
+            <button
+              type="button"
+              className="visit-summary-link"
+              title="Print the complete bill for this table visit"
+              onClick={() => {
+                setPrintAfterSummary(true);
+                setShowVisitSummary(true);
+              }}
+            >
+              <Printer size={12} /> Print bill
             </button>
           ) : null}
           <div className={`table-badge ${tableNumber ? "" : "table-badge-missing"}`}>

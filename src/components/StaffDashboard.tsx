@@ -163,7 +163,9 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
   const billCount = tableSessions.filter((session) => session.bill_requested_at && !session.closed_at).length;
   const pendingBillSessions = tableSessions.filter((session) => session.bill_requested_at && !session.closed_at);
   const settledBillCount = tableSessions.filter((session) => session.bill_requested_at && session.closed_at).length;
-  const billSessions = tableSessions.filter((session) => session.bill_requested_at).slice(0, 30);
+  const billSessions = tableSessions
+    .filter((session) => session.bill_requested_at || orders.some((order) => order.session_id === session.id))
+    .slice(0, 30);
 
   async function signOut() {
     if (!supabase) return;
@@ -274,7 +276,7 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
         <section className="bill-sessions-section">
           <div className="orders-section-heading">
             <div>
-              <span className="eyebrow">OPEN & SETTLED VISITS</span>
+              <span className="eyebrow">OPEN & RECENTLY SETTLED VISITS</span>
               <h2>Table bills<span>.</span></h2>
             </div>
             <span className="menu-count">{pendingBillSessions.length} waiting · {settledBillCount} settled</span>
@@ -303,13 +305,15 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
                         <span className="eyebrow">TABLE {session.table_number}</span>
                         <h3>Visit started {formatTime(session.created_at)}</h3>
                       </div>
-                      <span className={`bill-requested-pill ${session.closed_at ? "bill-paid-pill" : ""}`}>
-                        <span className="live-dot" /> {session.closed_at ? "PAID · CLOSED" : "BILL REQUESTED"}
+                      <span className={`bill-requested-pill ${session.closed_at ? "bill-paid-pill" : !session.bill_requested_at ? "bill-open-pill" : ""}`}>
+                        <span className="live-dot" />
+                        {session.closed_at ? "PAID · CLOSED" : session.bill_requested_at ? "BILL REQUESTED" : "OPEN VISIT"}
                       </span>
                     </div>
                     <div className="bill-session-meta">
                       {billableOrders.length} {billableOrders.length === 1 ? "order" : "orders"} included
                       {session.bill_requested_at ? ` · requested ${formatTime(session.bill_requested_at)}` : ""}
+                      {!session.bill_requested_at && !session.closed_at ? " · visit still open" : ""}
                     </div>
                     <div className="bill-session-items">
                       {billableOrders.map((order) => (
@@ -344,10 +348,10 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
                       >
                         <Printer size={15} /> Print bill
                       </button>
-                      {!canClose && !session.closed_at && (
+                      {session.bill_requested_at && !canClose && !session.closed_at && (
                         <p className="bill-session-hint">Mark every order served or cancelled before closing the bill.</p>
                       )}
-                      {!session.closed_at && (
+                      {session.bill_requested_at && !session.closed_at && (
                         <button
                           className="button button-dark bill-session-close"
                           disabled={!canClose || busyOrderId === session.id}
@@ -364,8 +368,8 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
           ) : (
             <div className="bill-sessions-empty">
               <ReceiptText size={22} />
-              <strong>No table bills yet.</strong>
-              <span>When a guest ends their visit, the complete bill will appear here.</span>
+              <strong>No table visits yet.</strong>
+              <span>Table visits with orders will appear here, ready to print or settle.</span>
             </div>
           )}
         </section>

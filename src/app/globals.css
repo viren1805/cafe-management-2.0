@@ -1121,6 +1121,9 @@ a {
 }
 
 .visit-summary-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 1px solid #c9d5c9;
   border-radius: 3px;
   padding: 8px 10px;
@@ -1439,6 +1442,11 @@ a {
 .bill-paid-pill {
   background: #e6efe5;
   color: #416448;
+}
+
+.bill-open-pill {
+  background: #edf1ec;
+  color: #647064;
 }
 
 .print-bill-heading {
