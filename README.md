@@ -1,6 +1,6 @@
 # The Little Table
 
-A cafe ordering app built with Next.js, Supabase, and Vercel. Guests must scan their table's QR code to set the table number; the menu has no manual table selector. Guests can browse the menu, add per-item requests, place an order, follow its status, and call for the bill. Signed-in staff see incoming orders live in the manager and kitchen views.
+A cafe ordering app built with Next.js, Supabase, and Vercel. Guests must scan their table's QR code to join that table's visit; the menu has no manual table selector. Guests can place multiple orders in one visit, then end it and request one combined bill. The manager sees itemized table bills and can mark them paid and close the visit after all orders are served or cancelled.
 
 ## Run locally
 
@@ -14,12 +14,12 @@ The customer menu is at `/`. Staff sign in at `/staff`; manager and kitchen view
 
 ## Supabase setup
 
-1. In the Supabase SQL Editor, run [`supabase/schema.sql`](./supabase/schema.sql). This creates the orders table, staff-only row-level security policies, and enables live order updates.
+1. For a new Supabase project, run [`supabase/schema.sql`](./supabase/schema.sql) in the SQL Editor. If the project already has the previous cafe orders schema, run [`supabase/table_sessions_migration.sql`](./supabase/table_sessions_migration.sql) instead. The migration adds shared table visits, guest access tokens, staff policies, and realtime updates.
 2. In Supabase Authentication settings, disable public sign-ups. Create manager/kitchen accounts yourself in **Authentication → Users**; everyone who can sign in is trusted staff and can view/update orders.
 3. Set the three environment variables from `.env.example`. The `SUPABASE_SERVICE_ROLE_KEY` is a server secret: only add it to local `.env.local` and Vercel's server environment variables. Never put it in a `NEXT_PUBLIC_` variable or commit it.
 4. Customize the starter menu and prices in [`src/lib/menu.ts`](./src/lib/menu.ts). Amounts are in INR; update the displayed cafe name in the customer and staff headers if desired.
 
-Customer order creation and bill calls go through server API routes. Each order receives a random customer token; only its holder can check that order's status or request its bill. Staff data access is protected by Supabase Auth and row-level security. Staff dashboards subscribe to Supabase Realtime.
+Customer QR scans join or create the active visit for that table. Orders are tied to the visit; ending it sends the manager one itemized bill for all non-cancelled orders. Staff can close and mark the visit paid only after each order is served or cancelled. Customer session tokens are stored hashed in Supabase and are used by server API routes; staff data access is protected by Supabase Auth and row-level security.
 
 ## GitHub and Vercel
 

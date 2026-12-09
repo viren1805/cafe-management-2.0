@@ -16,7 +16,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { categories, formatPrice, menu, type MenuCategory, type MenuItem } from "@/lib/menu";
-import { formatOrderNumber, type OrderStatus } from "@/lib/orders";
+import { formatOrderNumber, formatTime, type OrderItemSnapshot, type OrderStatus } from "@/lib/orders";
 
 type CartLine = {
   item: MenuItem;
@@ -24,20 +24,43 @@ type CartLine = {
   notes: string;
 };
 
-type ActiveOrder = {
+type TableSessionAccess = {
   id: string;
   token: string;
+  tableNumber: number;
 };
 
-type OrderSnapshot = {
+type SessionOrder = {
   id: string;
-  table_number: number;
-  status: OrderStatus;
-  bill_requested_at: string | null;
   created_at: string;
-  items: Array<{ id: string; name: string; quantity: number; unitPrice: number; notes: string }>;
+  status: OrderStatus;
+  items: OrderItemSnapshot[];
   total: number;
 };
+
+type TableSessionSnapshot = {
+  id: string;
+  created_at: string;
+  table_number: number;
+  bill_requested_at: string | null;
+  paid_at: string | null;
+  closed_at: string | null;
+  orders: SessionOrder[];
+  total: number;
+};
+
+async function openTableSession(tableNumber: number): Promise<TableSessionAccess> {
+  const response = await fetch("/api/table-sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tableNumber }),
+  });
+  const result = (await response.json()) as TableSessionAccess & { error?: string };
+  if (!response.ok || !result.id || !result.token) {
+    throw new Error(result.error || "Could not start this table visit. Please scan the QR again.");
+  }
+  return result;
+}
 
 const statusLabels: Record<OrderStatus, string> = {
   new: "Sent to the kitchen",
@@ -56,8 +79,11 @@ export default function CustomerOrdering() {
   const [cartOpen, setCartOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [error, setError] = useState("");
-  const [activeOrder, setActiveOrder] = useState<ActiveOrder | null>(null);
-  const [orderDetails, setOrderDetails] = useState<OrderSnapshot | null>(null);
+  const [tableSession, setTableSession] = useState<TableSessionAccess | null>(null);
+  const [tableSessionLoading, setTableSessionLoading] = useState(false);
+  const [tableSessionError, setTableSessionError] = useState("");
+  const [sessionDetails, setSessionDetails] = useState<TableSessionSnapshot | null>(null);
+  const [showVisitSummary, setShowVisitSummary] = useState(false);
   const [billSending, setBillSending] = useState(false);
   const [billMessage, setBillMessage] = useState("");
 
@@ -67,18 +93,14 @@ export default function CustomerOrdering() {
       const parsedTable = Number(fromQr);
       if (fromQr && Number.isInteger(parsedTable) && parsedTable >= 1 && parsedTable <= 50) {
         setTableNumber(String(parsedTable));
-      }
-
-      const savedOrder = sessionStorage.getItem("cafe-active-order");
-      if (savedOrder) {
-        try {
-          const parsed = JSON.parse(savedOrder) as ActiveOrder;
-          if (typeof parsed.id === "string" && typeof parsed.token === "string") {
-            setActiveOrder(parsed);
-          }
-        } catch {
-          sessionStorage.removeItem("cafe-active-order");
-        }
+        setTableSessionLoading(true);
+        setTableSessionError("");
+        void openTableSession(parsedTable)
+          .then(setTableSession)
+          .catch((caught) => {
+            setTableSessionError(caught instanceof Error ? caught.message : "Could not start this table visit.");
+          })
+          .finally(() => setTableSessionLoading(false));
       }
     }, 0);
     return () => window.clearTimeout(timer);
@@ -99,33 +121,34 @@ export default function CustomerOrdering() {
 
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const total = cart.reduce((sum, line) => sum + line.quantity * line.item.price, 0);
+  const visitEnded = Boolean(sessionDetails?.bill_requested_at || sessionDetails?.closed_at);
+  const canPlaceOrder = Boolean(tableSession && sessionDetails && !visitEnded);
 
-  const loadOrder = useCallback(async (order: ActiveOrder, signal?: AbortSignal) => {
-    const response = await fetch(`/api/orders/${order.id}`, {
-      headers: { "x-order-token": order.token },
+  const loadTableSession = useCallback(async (session: TableSessionAccess, signal?: AbortSignal) => {
+    const response = await fetch(`/api/table-sessions/${session.id}`, {
+      headers: { "x-table-session-token": session.token },
       cache: "no-store",
       signal,
     });
-    if (response.status === 404) {
-      sessionStorage.removeItem("cafe-active-order");
-      setActiveOrder(null);
-      return;
-    }
-    if (!response.ok) throw new Error("Order status could not be refreshed.");
+    if (!response.ok) throw new Error("Table visit details could not be refreshed.");
+    const snapshot = (await response.json()) as TableSessionSnapshot;
     setError("");
-    setOrderDetails((await response.json()) as OrderSnapshot);
+    setTableSessionError("");
+    setSessionDetails(snapshot);
+    if (snapshot.bill_requested_at || snapshot.closed_at) setShowVisitSummary(true);
+    return snapshot;
   }, []);
 
   useEffect(() => {
-    if (!activeOrder) return;
+    if (!tableSession) return;
     const controller = new AbortController();
     let active = true;
     const refresh = async () => {
       try {
-        if (active) await loadOrder(activeOrder, controller.signal);
+        if (active) await loadTableSession(tableSession, controller.signal);
       } catch (caught) {
         if (active && !(caught instanceof DOMException && caught.name === "AbortError")) {
-          setError(caught instanceof Error ? caught.message : "Order status could not be refreshed.");
+          setTableSessionError(caught instanceof Error ? caught.message : "Table visit details could not be refreshed.");
         }
       }
     };
@@ -136,7 +159,7 @@ export default function CustomerOrdering() {
       controller.abort();
       window.clearInterval(interval);
     };
-  }, [activeOrder, loadOrder]);
+  }, [loadTableSession, tableSession]);
 
   function addToCart(item: MenuItem) {
     setCart((current) => {
@@ -166,9 +189,16 @@ export default function CustomerOrdering() {
 
   async function submitOrder() {
     setError("");
-    const table = Number(tableNumber);
-    if (!Number.isInteger(table) || table < 1 || table > 50) {
+    if (!tableSession) {
       setError("Scan the QR code on your table first. Your table number comes from the QR code.");
+      return;
+    }
+    if (!sessionDetails) {
+      setError("Your table visit is still loading. Please try again in a moment.");
+      return;
+    }
+    if (visitEnded) {
+      setError("This visit has ended. Ask the manager if you need anything else.");
       return;
     }
     if (!cart.length) {
@@ -182,7 +212,8 @@ export default function CustomerOrdering() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tableNumber: table,
+          sessionId: tableSession.id,
+          sessionToken: tableSession.token,
           specialInstructions: "",
           items: cart.map((line) => ({
             id: line.item.id,
@@ -191,16 +222,14 @@ export default function CustomerOrdering() {
           })),
         }),
       });
-      const result = (await response.json()) as { id?: string; token?: string; error?: string };
-      if (!response.ok || !result.id || !result.token) {
+      const result = (await response.json()) as { id?: string; error?: string };
+      if (!response.ok || !result.id) {
         throw new Error(result.error || "Your order could not be sent. Please try again.");
       }
-      const saved = { id: result.id, token: result.token };
-      sessionStorage.setItem("cafe-active-order", JSON.stringify(saved));
-      setActiveOrder(saved);
-      setOrderDetails(null);
       setCart([]);
       setCartOpen(false);
+      setShowVisitSummary(true);
+      await loadTableSession(tableSession);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Your order could not be sent. Please try again.");
     } finally {
@@ -209,20 +238,23 @@ export default function CustomerOrdering() {
   }
 
   async function requestBill() {
-    if (!activeOrder || billSending) return;
+    if (!tableSession || !sessionDetails?.orders.length || visitEnded || billSending) return;
     setBillSending(true);
     setBillMessage("");
     try {
-      const response = await fetch(`/api/orders/${activeOrder.id}/bill`, {
+      const response = await fetch(`/api/table-sessions/${tableSession.id}/bill`, {
         method: "POST",
-        headers: { "x-order-token": activeOrder.token },
+        headers: { "x-table-session-token": tableSession.token },
       });
       const result = (await response.json()) as { billRequestedAt?: string; error?: string };
       if (!response.ok) throw new Error(result.error || "Bill request could not be sent.");
-      setBillMessage("The team has been notified. They’ll be with you shortly.");
-      setOrderDetails((current) =>
-        current ? { ...current, bill_requested_at: result.billRequestedAt ?? new Date().toISOString() } : current,
+      setBillMessage("The manager has your combined bill and will close the visit after payment.");
+      setSessionDetails((current) =>
+        current
+          ? { ...current, bill_requested_at: result.billRequestedAt ?? new Date().toISOString() }
+          : current,
       );
+      setShowVisitSummary(true);
     } catch (caught) {
       setBillMessage(caught instanceof Error ? caught.message : "Bill request could not be sent.");
     } finally {
@@ -231,14 +263,32 @@ export default function CustomerOrdering() {
   }
 
   function startAnotherOrder() {
-    sessionStorage.removeItem("cafe-active-order");
-    setActiveOrder(null);
-    setOrderDetails(null);
+    setShowVisitSummary(false);
     setBillMessage("");
     setError("");
   }
 
-  if (activeOrder) {
+  async function startNewVisit() {
+    const table = Number(tableNumber);
+    if (!Number.isInteger(table) || table < 1 || table > 50) return;
+
+    setTableSessionLoading(true);
+    setTableSessionError("");
+    try {
+      const nextSession = await openTableSession(table);
+      setTableSession(nextSession);
+      setSessionDetails(null);
+      setCart([]);
+      setShowVisitSummary(false);
+      setBillMessage("");
+    } catch (caught) {
+      setTableSessionError(caught instanceof Error ? caught.message : "Could not start a new table visit.");
+    } finally {
+      setTableSessionLoading(false);
+    }
+  }
+
+  if (showVisitSummary && tableSession) {
     return (
       <main className="customer-page order-status-page">
         <header className="customer-topbar">
@@ -246,71 +296,82 @@ export default function CustomerOrdering() {
             <span className="brand-mark"><Coffee size={20} /></span>
             <span>the little table <small>YOUR NEIGHBOURHOOD CAFE</small></span>
           </Link>
-          <span className="topbar-note"><span className="live-dot" /> Order updates are live</span>
+          <span className="topbar-note"><span className="live-dot" /> Table {tableSession.tableNumber}</span>
         </header>
         <section className="status-card">
-          <span className="eyebrow"><Check size={14} /> ORDER SENT</span>
-          <h1>We’ve got it.</h1>
-          <p className="status-subtitle">The kitchen has your order. We’ll bring everything over to your table.</p>
+          <span className="eyebrow"><Check size={14} /> TABLE VISIT</span>
+          <h1>{sessionDetails?.closed_at ? "All settled." : sessionDetails?.bill_requested_at ? "Bill requested." : "We’ve got it."}</h1>
+          <p className="status-subtitle">
+            {sessionDetails?.closed_at
+              ? "This table visit has been paid and closed. Thanks for spending time with us."
+              : sessionDetails?.bill_requested_at
+                ? "The manager has your combined bill. You can’t add more items while it’s being settled."
+                : "Your orders for this table are together below. Add another order or end your visit when you’re ready."}
+          </p>
+          {tableSessionError && <p className="dashboard-error" role="alert">{tableSessionError}</p>}
           {error && <p className="dashboard-error" role="alert">{error}</p>}
           <div className="order-reference">
-            <span>ORDER</span><strong>#{formatOrderNumber(activeOrder.id)}</strong>
+            <span>TABLE</span><strong>{sessionDetails?.table_number ?? tableSession.tableNumber}</strong>
             <span className="reference-divider" />
-            <span>TABLE</span><strong>{orderDetails?.table_number ?? (tableNumber || "—")}</strong>
+            <span>ORDERS</span><strong>{sessionDetails?.orders.length ?? "…"}</strong>
           </div>
-          <div className="status-progress">
-            {(["new", "preparing", "ready", "served"] as OrderStatus[]).map((status, index) => {
-              const statusIndex = ["new", "preparing", "ready", "served", "completed"].indexOf(
-                orderDetails?.status ?? "new",
-              );
-              const isComplete = statusIndex >= index;
-              return (
-                <div className={`progress-step ${isComplete ? "is-complete" : ""}`} key={status}>
-                  <span className="progress-dot">{isComplete ? <Check size={13} /> : index + 1}</span>
-                  <span>{statusLabels[status]}</span>
-                </div>
-              );
-            })}
-          </div>
-          {orderDetails && (
-            <div className="status-order-list">
-              <div className="status-current">
-                <span className="live-dot" />
-                <strong>{statusLabels[orderDetails.status]}</strong>
-                <span className="refresh-hint"><Clock3 size={13} /> Updates every few seconds</span>
-              </div>
-              {orderDetails.items.map((item, index) => (
-                <div className="status-line" key={`${item.id}-${index}`}>
-                  <span>{item.quantity} × {item.name}</span>
-                  <strong>{formatPrice(item.quantity * item.unitPrice)}</strong>
-                  {item.notes && <small className="item-note">Note: {item.notes}</small>}
-                </div>
+          {tableSessionError ? null : sessionDetails ? (
+            <div className="visit-orders">
+              {sessionDetails.orders.map((order) => (
+                <article className="visit-order" key={order.id}>
+                  <div className="visit-order-heading">
+                    <span>ORDER #{formatOrderNumber(order.id)}</span>
+                    <span>{formatTime(order.created_at)}</span>
+                    <strong className={`status-pill status-${order.status}`}>{statusLabels[order.status]}</strong>
+                  </div>
+                  {order.items.map((item, index) => (
+                    <div className="status-line" key={`${order.id}-${item.id}-${index}`}>
+                      <span>{item.quantity} × {item.name}</span>
+                      <strong>{formatPrice(item.quantity * item.unitPrice)}</strong>
+                      {item.notes && <small className="item-note">Note: {item.notes}</small>}
+                    </div>
+                  ))}
+                  {order.status === "cancelled" && <p className="cancelled-note">This order was cancelled and is not included in the bill.</p>}
+                </article>
               ))}
-              <div className="status-total"><span>Order total</span><strong>{formatPrice(orderDetails.total)}</strong></div>
+              <div className="status-total"><span>Combined table bill</span><strong>{formatPrice(sessionDetails.total)}</strong></div>
             </div>
+          ) : (
+            <div className="orders-empty"><Clock3 size={20} /><strong>Loading your table visit…</strong></div>
           )}
-          {orderDetails?.status !== "completed" && orderDetails?.status !== "cancelled" ? (
+          {sessionDetails?.closed_at ? (
+            <div className="bill-request">
+              <p>This bill has been marked paid and the table is closed.</p>
+              <button className="button button-dark" onClick={startNewVisit} disabled={tableSessionLoading}>
+                {tableSessionLoading ? "Starting…" : "Start a new visit"}
+              </button>
+            </div>
+          ) : sessionDetails?.bill_requested_at ? (
+            <div className="bill-request">
+              <div>
+                <strong>Bill sent to the manager</strong>
+                <span>They’ll close the visit after payment.</span>
+              </div>
+              {billMessage && <p className="inline-message">{billMessage}</p>}
+            </div>
+          ) : sessionDetails?.orders.length ? (
             <div className="bill-request">
               <div>
                 <strong>Ready to wrap up?</strong>
-                <span>Call the team over when you’re ready for the bill.</span>
+                <span>This ends the visit and sends one combined bill to the manager.</span>
               </div>
-              <button
-                className={`button button-dark ${orderDetails?.bill_requested_at ? "button-requested" : ""}`}
-                onClick={requestBill}
-                disabled={billSending || Boolean(orderDetails?.bill_requested_at)}
-              >
-                {orderDetails?.bill_requested_at ? <><Check size={16} /> Bill requested</> : billSending ? "Calling…" : "Call for bill"}
+              <button className="button button-dark" onClick={requestBill} disabled={billSending}>
+                {billSending ? "Sending…" : "End visit & request bill"}
               </button>
               {billMessage && <p className="inline-message">{billMessage}</p>}
+              <button className="text-button" onClick={startAnotherOrder}>Add another order</button>
             </div>
           ) : (
             <div className="bill-request">
-              <p>Your visit is all wrapped up. Thanks for spending time with us!</p>
-              <button className="button button-dark" onClick={startAnotherOrder}>Start another order</button>
+              <p>Place an order before ending your table visit.</p>
+              <button className="button button-dark" onClick={startAnotherOrder}>Back to the menu</button>
             </div>
           )}
-          <button className="text-button" onClick={startAnotherOrder}><ArrowLeft size={15} /> Back to the menu</button>
         </section>
       </main>
     );
@@ -324,13 +385,27 @@ export default function CustomerOrdering() {
           <span>the little table <small>YOUR NEIGHBOURHOOD CAFE</small></span>
         </Link>
         <div className="topbar-right">
+          {sessionDetails?.orders.length ? (
+            <button type="button" className="visit-summary-link" onClick={() => setShowVisitSummary(true)}>
+              Visit · {sessionDetails.orders.length}
+            </button>
+          ) : null}
           <div className={`table-badge ${tableNumber ? "" : "table-badge-missing"}`}>
             <span><UtensilsCrossed size={13} /> {tableNumber ? "YOUR TABLE" : "TABLE QR REQUIRED"}</span>
-            <strong>{tableNumber ? `Table ${tableNumber}` : "Scan to start an order"}</strong>
+            <strong>
+              {tableNumber
+                ? tableSessionLoading
+                  ? "Starting table visit…"
+                  : tableSession
+                    ? `Table ${tableSession.tableNumber}`
+                    : "Table visit unavailable"
+                : "Scan to start an order"}
+            </strong>
           </div>
           <Link className="staff-link" href="/staff">Staff</Link>
         </div>
       </header>
+      {tableSessionError && <p className="dashboard-error" role="alert">{tableSessionError}</p>}
 
       <section className="welcome-banner">
         <div className="welcome-copy">
@@ -396,6 +471,7 @@ export default function CustomerOrdering() {
                           className={`add-button ${inCart ? "has-item" : ""}`}
                           onClick={() => addToCart(item)}
                           aria-label={`Add ${item.name} to your order`}
+                          disabled={visitEnded}
                         >
                           {inCart ? <><Check size={15} /> Added · {inCart}</> : <><Plus size={16} /> Add</>}
                         </button>
@@ -447,13 +523,33 @@ export default function CustomerOrdering() {
                 ))}
               </div>
               <div className="cart-total"><span>Subtotal <small>Taxes included</small></span><strong>{formatPrice(total)}</strong></div>
-              <div className={`cart-table ${tableNumber ? "" : "cart-table-missing"}`}>
-                <span><UtensilsCrossed size={15} /> {tableNumber ? "Ordering for" : "Table number needed"}</span>
-                <strong>{tableNumber ? `Table ${tableNumber}` : "Scan the QR code on your table"}</strong>
+              <div className={`cart-table ${canPlaceOrder ? "" : "cart-table-missing"}`}>
+                <span><UtensilsCrossed size={15} /> {canPlaceOrder ? "Ordering for" : "Table visit status"}</span>
+                <strong>
+                  {!tableNumber
+                    ? "Scan the QR code on your table"
+                    : tableSessionLoading
+                      ? "Starting your table visit…"
+                      : !tableSession || !sessionDetails
+                        ? "Table visit is unavailable"
+                        : sessionDetails.closed_at
+                          ? "This visit is closed"
+                          : sessionDetails.bill_requested_at
+                            ? "Bill requested — no more orders"
+                            : `Table ${tableSession.tableNumber}`}
+                </strong>
               </div>
               {error && <p className="form-error" role="alert">{error}</p>}
-              <button className="button button-order" type="button" onClick={submitOrder} disabled={placingOrder || !tableNumber}>
-                {placingOrder ? "Sending your order…" : tableNumber ? <>Send to the kitchen <ArrowDown className="arrow-sideways" size={16} /></> : "Scan QR to place your order"}
+              <button className="button button-order" type="button" onClick={submitOrder} disabled={placingOrder || !canPlaceOrder}>
+                {placingOrder
+                  ? "Sending your order…"
+                  : canPlaceOrder
+                    ? <>Send to the kitchen <ArrowDown className="arrow-sideways" size={16} /></>
+                    : !tableNumber
+                      ? "Scan QR to place your order"
+                      : visitEnded
+                        ? "Visit ended"
+                        : "Connecting to your table…"}
               </button>
               <p className="cart-reassurance"><Check size={13} /> You can call for the bill when you’re ready.</p>
             </>
@@ -462,6 +558,11 @@ export default function CustomerOrdering() {
               <span className="empty-bag"><ShoppingBag size={21} /></span>
               <strong>Your table is waiting.</strong>
               <p>Add something you fancy and it’ll show up here.</p>
+              {sessionDetails?.orders.length ? (
+                <button type="button" className="text-button" onClick={() => setShowVisitSummary(true)}>
+                  Review table visit <ArrowDown size={14} />
+                </button>
+              ) : null}
               <button type="button" className="text-button" onClick={() => document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" })}>
                 Explore the menu <ArrowDown size={14} />
               </button>

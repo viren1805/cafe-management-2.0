@@ -16,7 +16,14 @@ import {
 } from "lucide-react";
 import StaffLogin from "@/components/StaffLogin";
 import { formatPrice } from "@/lib/menu";
-import { formatOrderNumber, formatTime, readOrderItems, type Order, type OrderStatus } from "@/lib/orders";
+import {
+  formatOrderNumber,
+  formatTime,
+  readOrderItems,
+  type Order,
+  type OrderStatus,
+  type TableSession,
+} from "@/lib/orders";
 import { supabase } from "@/lib/supabase";
 
 type DashboardMode = "manager" | "kitchen";
@@ -43,6 +50,7 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
   const [checkingSession, setCheckingSession] = useState(Boolean(supabase));
   const [signedIn, setSignedIn] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [tableSessions, setTableSessions] = useState<TableSession[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [activeFilter, setActiveFilter] = useState<"active" | "all">("active");
@@ -53,19 +61,32 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
   const loadOrders = useCallback(async () => {
     if (!supabase) return;
     setLoadingOrders(true);
-    const { data, error } = await supabase
-      .from("orders")
-      .select("id, created_at, table_number, items, total, special_instructions, status, bill_requested_at")
-      .order("created_at", { ascending: false })
-      .limit(100);
+    const [ordersResult, sessionsResult] = await Promise.all([
+      supabase
+        .from("orders")
+        .select("id, created_at, table_number, session_id, items, total, special_instructions, status, bill_requested_at")
+        .order("created_at", { ascending: false })
+        .limit(500),
+      supabase
+        .from("table_sessions")
+        .select("id, created_at, table_number, bill_requested_at, paid_at, closed_at")
+        .order("created_at", { ascending: false })
+        .limit(200),
+    ]);
     setLoadingOrders(false);
-    if (error) {
-      console.error("Could not load staff orders:", error.message);
+    if (ordersResult.error) {
+      console.error("Could not load staff orders:", ordersResult.error.message);
       setLoadError("Orders couldn’t be loaded. Check your connection and Supabase policies.");
       return;
     }
+    setOrders(ordersResult.data ?? []);
+    if (sessionsResult.error) {
+      console.error("Could not load table visits:", sessionsResult.error.message);
+      setLoadError("Table visits couldn’t be loaded. Run the table-session migration in Supabase.");
+      return;
+    }
     setLoadError("");
-    setOrders(data ?? []);
+    setTableSessions(sessionsResult.data ?? []);
   }, []);
 
   useEffect(() => {
@@ -102,6 +123,9 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => {
         void loadOrders();
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "table_sessions" }, () => {
+        void loadOrders();
+      })
       .subscribe((status, error) => {
         if (error) {
           console.error("Order updates could not connect:", error.message);
@@ -124,7 +148,8 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
   const visibleOrders = activeFilter === "active" ? activeOrders : orders;
   const todayCount = orders.filter((order) => new Date(order.created_at).toDateString() === new Date().toDateString()).length;
   const activeCount = activeOrders.length;
-  const billCount = orders.filter((order) => order.bill_requested_at && order.status !== "completed").length;
+  const billCount = tableSessions.filter((session) => session.bill_requested_at && !session.closed_at).length;
+  const pendingBillSessions = tableSessions.filter((session) => session.bill_requested_at && !session.closed_at);
 
   async function signOut() {
     if (!supabase) return;
@@ -143,6 +168,23 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
     if (error) {
       console.error("Could not update order:", error.message);
       setLoadError("That change couldn’t be saved. Check your connection and try again.");
+      return;
+    }
+    await loadOrders();
+  }
+
+  async function closeTableSession(sessionId: string) {
+    if (!supabase) return;
+    setBusyOrderId(sessionId);
+    const { error } = await supabase.rpc("close_table_session", { p_session_id: sessionId });
+    setBusyOrderId("");
+    if (error) {
+      console.error("Could not close table visit:", error.message);
+      setLoadError(
+        error.message.includes("All orders must be served")
+          ? "Mark every order served or cancelled before closing this bill."
+          : "This table bill couldn’t be closed. Refresh and try again.",
+      );
       return;
     }
     await loadOrders();
@@ -187,8 +229,8 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
         <section className="manager-stats">
           <div className="stat-card"><span>ORDERS TODAY</span><strong>{todayCount}</strong><small>Since the start of service</small></div>
           <div className="stat-card"><span>IN PROGRESS</span><strong>{activeCount}</strong><small>Orders still at the cafe</small></div>
-          <div className={`stat-card ${billCount ? "stat-highlight" : ""}`}><span>BILL REQUESTS</span><strong>{billCount}</strong><small>{billCount ? "Guests are ready to pay" : "No one waiting for a bill"}</small></div>
-          <div className="stat-card stat-note"><span><Coffee size={16} /> A NOTE FOR TODAY</span><strong>Good service starts with a warm hello.</strong><small>Keep an eye on new orders and bill calls.</small></div>
+          <div className={`stat-card ${billCount ? "stat-highlight" : ""}`}><span>BILL REQUESTS</span><strong>{billCount}</strong><small>{billCount ? "Table visits ready to settle" : "No one waiting for a bill"}</small></div>
+          <div className="stat-card stat-note"><span><Coffee size={16} /> A NOTE FOR TODAY</span><strong>Good service starts with a warm hello.</strong><small>Keep an eye on new orders and table bills.</small></div>
         </section>
       ) : (
         <section className="kitchen-summary"><ChefHat size={18} /><span><strong>{activeCount}</strong> {activeCount === 1 ? "order" : "orders"} in the kitchen queue</span><span className="live-badge"><span className="live-dot" /> LIVE</span></section>
@@ -198,7 +240,7 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
         <section className="qr-section">
           <div className="qr-section-heading">
             <div><span className="eyebrow">READY FOR THE TABLE</span><h2>Table QR codes<span>.</span></h2></div>
-            <p>Print these and place one on each table. Scanning opens the menu with the table number already selected.</p>
+            <p>Print these and place one on each table. Scanning opens the menu for that table and starts its visit.</p>
           </div>
           {origin ? (
             <div className="qr-grid">
@@ -211,6 +253,85 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
             </div>
           ) : null}
           <p className="qr-print-note">Tip: print this page and cut out each QR card. Print styles hide the order dashboard.</p>
+        </section>
+      )}
+
+      {mode === "manager" && (
+        <section className="bill-sessions-section">
+          <div className="orders-section-heading">
+            <div>
+              <span className="eyebrow">READY TO SETTLE</span>
+              <h2>Table bills<span>.</span></h2>
+            </div>
+            <span className="menu-count">{pendingBillSessions.length} waiting</span>
+          </div>
+          {pendingBillSessions.length ? (
+            <div className="bill-session-grid">
+              {pendingBillSessions.map((session) => {
+                const sessionOrders = orders.filter((order) => order.session_id === session.id);
+                const billableOrders = sessionOrders.filter((order) => order.status !== "cancelled");
+                const canClose = sessionOrders.every((order) =>
+                  ["served", "completed", "cancelled"].includes(order.status),
+                );
+                const sessionTotal = billableOrders.reduce((sum, order) => sum + order.total, 0);
+                return (
+                  <article className="bill-session-card" key={session.id}>
+                    <div className="bill-session-header">
+                      <div>
+                        <span className="eyebrow">TABLE {session.table_number}</span>
+                        <h3>Visit started {formatTime(session.created_at)}</h3>
+                      </div>
+                      <span className="bill-requested-pill"><span className="live-dot" /> BILL REQUESTED</span>
+                    </div>
+                    <div className="bill-session-meta">
+                      {billableOrders.length} {billableOrders.length === 1 ? "order" : "orders"} included
+                      {session.bill_requested_at ? ` · requested ${formatTime(session.bill_requested_at)}` : ""}
+                    </div>
+                    <div className="bill-session-items">
+                      {billableOrders.map((order) => (
+                        <div className="bill-session-order" key={order.id}>
+                          <span className="bill-order-reference">#{formatOrderNumber(order.id)}</span>
+                          <div>
+                            {readOrderItems(order.items).map((item, index) => (
+                              <p key={`${order.id}-${item.id}-${index}`}>
+                                <span>{item.quantity} × {item.name}</span>
+                                <strong>{formatPrice(item.quantity * item.unitPrice)}</strong>
+                                {item.notes && <small>{item.notes}</small>}
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                      {sessionOrders.filter((order) => order.status === "cancelled").map((order) => (
+                        <p className="bill-cancelled-order" key={order.id}>
+                          Order #{formatOrderNumber(order.id)} was cancelled and is excluded.
+                        </p>
+                      ))}
+                    </div>
+                    <div className="bill-session-total">
+                      <span>Combined bill</span><strong>{formatPrice(sessionTotal)}</strong>
+                    </div>
+                    {!canClose && (
+                      <p className="bill-session-hint">Mark every order served or cancelled before closing the bill.</p>
+                    )}
+                    <button
+                      className="button button-dark bill-session-close"
+                      disabled={!canClose || busyOrderId === session.id}
+                      onClick={() => void closeTableSession(session.id)}
+                    >
+                      {busyOrderId === session.id ? "Closing…" : <><Check size={15} /> Mark paid & close table</>}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="bill-sessions-empty">
+              <ReceiptText size={22} />
+              <strong>No table bills waiting.</strong>
+              <span>When a guest ends their visit, the combined bill will appear here.</span>
+            </div>
+          )}
         </section>
       )}
 

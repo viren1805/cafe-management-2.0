@@ -531,6 +531,10 @@ a {
   background: var(--green-wash);
 }
 
+.bill-request > .text-button {
+  margin: 0;
+}
+
 .menu-footnote {
   display: flex;
   align-items: center;
@@ -953,6 +957,44 @@ a {
   border-top: 1px solid var(--line);
 }
 
+.visit-orders {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.visit-order {
+  padding: 12px 0 7px;
+  border-bottom: 1px solid var(--line);
+}
+
+.visit-order-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.visit-order-heading > span:first-child {
+  color: var(--ink);
+  font-weight: 750;
+}
+
+.visit-order-heading .status-pill {
+  margin-left: auto;
+}
+
+.visit-order .status-line {
+  padding: 6px 0;
+}
+
+.cancelled-note {
+  margin: 4px 0 8px;
+  color: #9c5145;
+  font-size: 8px;
+}
+
 .status-current {
   display: flex;
   align-items: center;
@@ -1047,6 +1089,21 @@ a {
   gap: 7px;
   color: var(--muted);
   font-size: 10px;
+}
+
+.visit-summary-link {
+  border: 1px solid #c9d5c9;
+  border-radius: 3px;
+  padding: 8px 10px;
+  background: var(--green-wash);
+  color: var(--green);
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.visit-summary-link:hover {
+  border-color: var(--green);
 }
 
 .live-dot {
@@ -1291,6 +1348,164 @@ a {
 
 .qr-print-note {
   margin: 11px 0 0;
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.bill-sessions-section {
+  margin-bottom: 31px;
+}
+
+.bill-session-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.bill-session-card {
+  border: 1px solid #e2bd9e;
+  border-radius: 3px;
+  padding: 16px;
+  background: var(--surface);
+}
+
+.bill-session-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bill-session-header .eyebrow {
+  color: #a66030;
+}
+
+.bill-session-header h3 {
+  margin: 5px 0 0;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.bill-requested-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 20px;
+  padding: 6px 8px;
+  background: #fff1e5;
+  color: #a66030;
+  font-size: 7px;
+  font-weight: 750;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+.bill-requested-pill .live-dot {
+  width: 6px;
+  height: 6px;
+  flex-basis: 6px;
+}
+
+.bill-session-meta {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.bill-session-items {
+  max-height: 260px;
+  overflow: auto;
+  margin-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.bill-session-order {
+  display: grid;
+  grid-template-columns: 63px minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.bill-order-reference {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.bill-session-order > div > p {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  margin: 0 0 8px;
+  font-size: 9px;
+}
+
+.bill-session-order > div > p:last-child {
+  margin-bottom: 0;
+}
+
+.bill-session-order > div > p strong {
+  font-size: 8px;
+}
+
+.bill-session-order > div > p small {
+  grid-column: 1 / -1;
+  color: #a35b36;
+  font-size: 8px;
+}
+
+.bill-cancelled-order {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+  color: #9c5145;
+  font-size: 8px;
+}
+
+.bill-session-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 0;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.bill-session-total strong {
+  font-family: var(--serif);
+  font-size: 22px;
+}
+
+.bill-session-hint {
+  margin: 0 0 9px;
+  color: #9c5145;
+  font-size: 8px;
+}
+
+.bill-session-close {
+  width: 100%;
+}
+
+.bill-sessions-empty {
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px dashed #d7d4ca;
+  color: var(--green);
+}
+
+.bill-sessions-empty strong {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 15px;
+}
+
+.bill-sessions-empty span {
   color: var(--muted);
   font-size: 8px;
 }
@@ -1793,6 +2008,30 @@ a {
     height: 70px;
   }
 
+  .topbar-right {
+    gap: 8px;
+  }
+
+  .visit-summary-link {
+    padding: 7px;
+    font-size: 8px;
+  }
+
+  .table-badge {
+    min-width: 103px;
+    gap: 2px;
+  }
+
+  .table-badge > span {
+    gap: 3px;
+    font-size: 7px;
+    letter-spacing: 0.6px;
+  }
+
+  .table-badge strong {
+    font-size: 9px;
+  }
+
   .brand-lockup {
     gap: 8px;
     font-size: 16px;
@@ -2131,6 +2370,18 @@ a {
     padding: 15px;
   }
 
+  .bill-session-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .bill-session-header {
+    align-items: flex-start;
+  }
+
+  .bill-session-header h3 {
+    font-size: 15px;
+  }
+
   .qr-section-heading {
     align-items: flex-start;
     flex-direction: column;
@@ -2199,6 +2450,7 @@ a {
   .staff-topbar,
   .staff-heading,
   .manager-stats,
+  .bill-sessions-section,
   .orders-section,
   .staff-footer,
   .qr-print-note {

@@ -1,6 +1,9 @@
-import { randomBytes } from "node:crypto";
 import { menu } from "@/lib/menu";
-import { getOrderServiceClient, hashCustomerToken } from "@/lib/order-service";
+import {
+  getAuthorizedTableSession,
+  getOrderServiceClient,
+  isOrderId,
+} from "@/lib/order-service";
 
 type SubmittedItem = {
   id: string;
@@ -51,20 +54,21 @@ export async function POST(request: Request) {
     return Response.json({ error: "Please send a valid order." }, { status: 400 });
   }
 
-  const tableNumber = payload.tableNumber;
+  const sessionId = payload.sessionId;
+  const sessionToken = payload.sessionToken;
   const items = parseItems(payload.items);
   const specialInstructions = payload.specialInstructions;
 
   if (
-    typeof tableNumber !== "number" ||
-    !Number.isInteger(tableNumber) ||
-    tableNumber < 1 ||
-    tableNumber > 50 ||
+    typeof sessionId !== "string" ||
+    !isOrderId(sessionId) ||
+    typeof sessionToken !== "string" ||
+    sessionToken.length < 32 ||
     !items ||
     typeof specialInstructions !== "string" ||
     specialInstructions.length > 500
   ) {
-    return Response.json({ error: "Check the table number and order details, then try again." }, { status: 400 });
+    return Response.json({ error: "Check the table session and order details, then try again." }, { status: 400 });
   }
 
   const client = getOrderServiceClient();
@@ -72,6 +76,25 @@ export async function POST(request: Request) {
     return Response.json(
       { error: "Ordering is not configured yet. Ask the cafe manager to finish the Supabase setup." },
       { status: 503 },
+    );
+  }
+
+  const { data: session, error: sessionError } = await getAuthorizedTableSession(
+    client,
+    sessionId,
+    sessionToken,
+  );
+  if (sessionError) {
+    console.error("Could not verify the table session:", sessionError.message);
+    return Response.json({ error: "Your table session could not be verified." }, { status: 500 });
+  }
+  if (!session) {
+    return Response.json({ error: "This table session could not be found. Scan your table QR again." }, { status: 404 });
+  }
+  if (session.closed_at || session.bill_requested_at) {
+    return Response.json(
+      { error: "This table visit has ended. Please ask the manager if you need anything else." },
+      { status: 409 },
     );
   }
 
@@ -86,25 +109,23 @@ export async function POST(request: Request) {
     };
   });
   const total = orderItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const customerToken = randomBytes(32).toString("base64url");
-  const { data, error } = await client
-    .from("orders")
-    .insert({
-      table_number: tableNumber,
-      items: orderItems,
-      total,
-      special_instructions: specialInstructions.trim(),
-      status: "new",
-      bill_requested_at: null,
-      customer_token_hash: hashCustomerToken(customerToken),
-    })
-    .select("id")
-    .single();
+  const { data: id, error } = await client.rpc("create_table_session_order", {
+    p_session_id: session.id,
+    p_items: orderItems,
+    p_total: total,
+    p_special_instructions: specialInstructions.trim(),
+  });
 
-  if (error) {
-    console.error("Could not save customer order:", error.message);
+  if (error || !id) {
+    if (error?.message.includes("Table visit has ended")) {
+      return Response.json(
+        { error: "This table visit has ended. Ask the manager if you need anything else." },
+        { status: 409 },
+      );
+    }
+    console.error("Could not save customer order:", error?.message ?? "No order ID returned.");
     return Response.json({ error: "Your order could not be sent. Please try again." }, { status: 500 });
   }
 
-  return Response.json({ id: data.id, token: customerToken }, { status: 201 });
+  return Response.json({ id }, { status: 201 });
 }

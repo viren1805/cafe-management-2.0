@@ -14,11 +14,27 @@ export type Order = {
   id: string;
   created_at: string;
   table_number: number;
+  session_id: string | null;
   items: Json;
   total: number;
   special_instructions: string;
   status: OrderStatus;
   bill_requested_at: string | null;
+};
+
+export type TableSession = {
+  id: string;
+  created_at: string;
+  table_number: number;
+  bill_requested_at: string | null;
+  paid_at: string | null;
+  closed_at: string | null;
+};
+
+export type TableSessionAccess = {
+  id: string;
+  token: string;
+  tableNumber: number;
 };
 
 export function readOrderItems(value: Json): OrderItemSnapshot[] {
