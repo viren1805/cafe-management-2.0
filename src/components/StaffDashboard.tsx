@@ -56,6 +56,7 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
   const [activeFilter, setActiveFilter] = useState<"active" | "all">("active");
   const [busyOrderId, setBusyOrderId] = useState("");
   const [origin, setOrigin] = useState("");
+  const [printingSessionId, setPrintingSessionId] = useState("");
   const title = mode === "manager" ? "The floor" : "The kitchen";
 
   const loadOrders = useCallback(async () => {
@@ -93,6 +94,17 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
     const timer = window.setTimeout(() => setOrigin(window.location.origin), 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    if (!printingSessionId) return;
+    const printTimer = window.setTimeout(() => window.print(), 80);
+    const resetPrintTarget = () => setPrintingSessionId("");
+    window.addEventListener("afterprint", resetPrintTarget);
+    return () => {
+      window.clearTimeout(printTimer);
+      window.removeEventListener("afterprint", resetPrintTarget);
+    };
+  }, [printingSessionId]);
 
   useEffect(() => {
     const client = supabase;
@@ -150,6 +162,8 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
   const activeCount = activeOrders.length;
   const billCount = tableSessions.filter((session) => session.bill_requested_at && !session.closed_at).length;
   const pendingBillSessions = tableSessions.filter((session) => session.bill_requested_at && !session.closed_at);
+  const settledBillCount = tableSessions.filter((session) => session.bill_requested_at && session.closed_at).length;
+  const billSessions = tableSessions.filter((session) => session.bill_requested_at).slice(0, 30);
 
   async function signOut() {
     if (!supabase) return;
@@ -196,7 +210,7 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
   if (!signedIn) return <StaffLogin onSignedIn={() => setSignedIn(true)} />;
 
   return (
-    <main className={`staff-page ${mode === "kitchen" ? "kitchen-page" : ""}`}>
+    <main className={`staff-page ${mode === "kitchen" ? "kitchen-page" : ""} ${printingSessionId ? "bill-print-mode" : ""}`}>
       <header className="staff-topbar">
         <Link className="brand-lockup" href="/">
           <span className="brand-mark"><Coffee size={20} /></span>
@@ -260,14 +274,14 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
         <section className="bill-sessions-section">
           <div className="orders-section-heading">
             <div>
-              <span className="eyebrow">READY TO SETTLE</span>
+              <span className="eyebrow">OPEN & SETTLED VISITS</span>
               <h2>Table bills<span>.</span></h2>
             </div>
-            <span className="menu-count">{pendingBillSessions.length} waiting</span>
+            <span className="menu-count">{pendingBillSessions.length} waiting · {settledBillCount} settled</span>
           </div>
-          {pendingBillSessions.length ? (
+          {billSessions.length ? (
             <div className="bill-session-grid">
-              {pendingBillSessions.map((session) => {
+              {billSessions.map((session) => {
                 const sessionOrders = orders.filter((order) => order.session_id === session.id);
                 const billableOrders = sessionOrders.filter((order) => order.status !== "cancelled");
                 const canClose = sessionOrders.every((order) =>
@@ -275,13 +289,23 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
                 );
                 const sessionTotal = billableOrders.reduce((sum, order) => sum + order.total, 0);
                 return (
-                  <article className="bill-session-card" key={session.id}>
+                  <article
+                    className={`bill-session-card ${printingSessionId === session.id ? "is-print-target" : ""}`}
+                    key={session.id}
+                  >
+                    <div className="print-bill-heading">
+                      <span>THE LITTLE TABLE</span>
+                      <strong>TABLE BILL</strong>
+                      <small>Bill #{formatOrderNumber(session.id)}</small>
+                    </div>
                     <div className="bill-session-header">
                       <div>
                         <span className="eyebrow">TABLE {session.table_number}</span>
                         <h3>Visit started {formatTime(session.created_at)}</h3>
                       </div>
-                      <span className="bill-requested-pill"><span className="live-dot" /> BILL REQUESTED</span>
+                      <span className={`bill-requested-pill ${session.closed_at ? "bill-paid-pill" : ""}`}>
+                        <span className="live-dot" /> {session.closed_at ? "PAID · CLOSED" : "BILL REQUESTED"}
+                      </span>
                     </div>
                     <div className="bill-session-meta">
                       {billableOrders.length} {billableOrders.length === 1 ? "order" : "orders"} included
@@ -296,7 +320,8 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
                               <p key={`${order.id}-${item.id}-${index}`}>
                                 <span>{item.quantity} × {item.name}</span>
                                 <strong>{formatPrice(item.quantity * item.unitPrice)}</strong>
-                                {item.notes && <small>{item.notes}</small>}
+                                <small className="bill-item-unit-price">{formatPrice(item.unitPrice)} each</small>
+                                {item.notes && <small className="bill-item-note">Note: {item.notes}</small>}
                               </p>
                             ))}
                           </div>
@@ -309,18 +334,29 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
                       ))}
                     </div>
                     <div className="bill-session-total">
-                      <span>Combined bill</span><strong>{formatPrice(sessionTotal)}</strong>
+                      <span>{session.closed_at ? "Total paid" : "Total due"}</span><strong>{formatPrice(sessionTotal)}</strong>
                     </div>
-                    {!canClose && (
-                      <p className="bill-session-hint">Mark every order served or cancelled before closing the bill.</p>
-                    )}
-                    <button
-                      className="button button-dark bill-session-close"
-                      disabled={!canClose || busyOrderId === session.id}
-                      onClick={() => void closeTableSession(session.id)}
-                    >
-                      {busyOrderId === session.id ? "Closing…" : <><Check size={15} /> Mark paid & close table</>}
-                    </button>
+                    <p className="bill-invoice-note">Amounts use the cafe menu prices; no extra charges are added.</p>
+                    <div className="bill-session-actions">
+                      <button
+                        className="button button-outline bill-print-button"
+                        onClick={() => setPrintingSessionId(session.id)}
+                      >
+                        <Printer size={15} /> Print bill
+                      </button>
+                      {!canClose && !session.closed_at && (
+                        <p className="bill-session-hint">Mark every order served or cancelled before closing the bill.</p>
+                      )}
+                      {!session.closed_at && (
+                        <button
+                          className="button button-dark bill-session-close"
+                          disabled={!canClose || busyOrderId === session.id}
+                          onClick={() => void closeTableSession(session.id)}
+                        >
+                          {busyOrderId === session.id ? "Closing…" : <><Check size={15} /> Mark paid & close table</>}
+                        </button>
+                      )}
+                    </div>
                   </article>
                 );
               })}
@@ -328,8 +364,8 @@ export default function StaffDashboard({ mode }: { mode: DashboardMode }) {
           ) : (
             <div className="bill-sessions-empty">
               <ReceiptText size={22} />
-              <strong>No table bills waiting.</strong>
-              <span>When a guest ends their visit, the combined bill will appear here.</span>
+              <strong>No table bills yet.</strong>
+              <span>When a guest ends their visit, the complete bill will appear here.</span>
             </div>
           )}
         </section>

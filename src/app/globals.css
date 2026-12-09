@@ -989,6 +989,12 @@ a {
   padding: 6px 0;
 }
 
+.bill-unit-price {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 8px;
+}
+
 .cancelled-note {
   margin: 4px 0 8px;
   color: #9c5145;
@@ -1034,6 +1040,29 @@ a {
 .status-total {
   padding: 12px 0;
   font-size: 10px;
+}
+
+.invoice-reference {
+  margin: -17px 0 12px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: 0.9px;
+}
+
+.invoice-price-note,
+.bill-invoice-note {
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.invoice-price-note {
+  margin: -6px 0 12px;
+}
+
+.customer-print-button {
+  width: 100%;
+  margin-bottom: 12px;
 }
 
 .bill-request {
@@ -1407,6 +1436,15 @@ a {
   flex-basis: 6px;
 }
 
+.bill-paid-pill {
+  background: #e6efe5;
+  color: #416448;
+}
+
+.print-bill-heading {
+  display: none;
+}
+
 .bill-session-meta {
   margin: 12px 0 0;
   color: var(--muted);
@@ -1456,6 +1494,14 @@ a {
   font-size: 8px;
 }
 
+.bill-session-order > div > p .bill-item-unit-price {
+  color: var(--muted);
+}
+
+.bill-session-order > div > p .bill-item-note {
+  color: #a35b36;
+}
+
 .bill-cancelled-order {
   margin: 0;
   border-bottom: 1px solid var(--line);
@@ -1486,6 +1532,31 @@ a {
 
 .bill-session-close {
   width: 100%;
+}
+
+.bill-invoice-note {
+  margin: -4px 0 12px;
+}
+
+.bill-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bill-session-actions .bill-print-button {
+  flex: 0 0 auto;
+}
+
+.bill-session-actions .bill-session-close {
+  flex: 1 1 180px;
+  width: auto;
+}
+
+.bill-session-actions .bill-session-hint {
+  width: 100%;
+  margin: 0;
 }
 
 .bill-sessions-empty {
@@ -2487,5 +2558,119 @@ a {
   .qr-card svg {
     width: 110px;
     height: 110px;
+  }
+
+  .order-status-page {
+    max-width: 90mm;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    background: white;
+  }
+
+  .order-status-page .customer-topbar,
+  .order-status-page .text-button,
+  .order-status-page .bill-request,
+  .order-status-page .customer-print-button {
+    display: none !important;
+  }
+
+  .order-status-page .status-card {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: white;
+  }
+
+  .order-status-page .status-card h1 {
+    margin-top: 8px;
+    font-size: 28px;
+  }
+
+  .order-status-page .status-subtitle {
+    font-size: 9px;
+  }
+
+  .order-status-page .visit-orders {
+    margin-top: 12px;
+  }
+
+  .order-status-page .customer-print-heading {
+    display: flex;
+  }
+
+  .bill-print-mode .qr-section,
+  .bill-print-mode .orders-section {
+    display: none !important;
+  }
+
+  .bill-print-mode .bill-sessions-section {
+    display: block !important;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+
+  .bill-print-mode .bill-sessions-section > .orders-section-heading {
+    display: none !important;
+  }
+
+  .bill-print-mode .bill-session-grid {
+    display: block;
+  }
+
+  .bill-print-mode .bill-session-card {
+    display: none !important;
+  }
+
+  .bill-print-mode .bill-session-card.is-print-target {
+    display: block !important;
+    border: 0;
+    padding: 0;
+    background: white;
+    color: black;
+  }
+
+  .print-bill-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 15px;
+    border-bottom: 1px solid #999;
+    padding-bottom: 10px;
+    color: black;
+  }
+
+  .print-bill-heading > span {
+    font-family: var(--serif);
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .print-bill-heading > strong {
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+
+  .print-bill-heading > small {
+    font-size: 8px;
+  }
+
+  .bill-print-mode .bill-session-items {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .bill-print-mode .bill-session-actions {
+    display: none !important;
+  }
+
+  .bill-print-mode .bill-session-header h3,
+  .bill-print-mode .bill-session-meta,
+  .bill-print-mode .bill-session-items,
+  .bill-print-mode .bill-session-total,
+  .bill-print-mode .bill-invoice-note {
+    color: black;
   }
 }

@@ -10,6 +10,7 @@ import {
   Coffee,
   Minus,
   Plus,
+  Printer,
   Search,
   ShoppingBag,
   Sparkles,
@@ -315,6 +316,11 @@ export default function CustomerOrdering() {
             <span className="reference-divider" />
             <span>ORDERS</span><strong>{sessionDetails?.orders.length ?? "…"}</strong>
           </div>
+          <div className="print-bill-heading customer-print-heading">
+            <span>THE LITTLE TABLE</span>
+            <strong>TABLE BILL</strong>
+          </div>
+          <div className="invoice-reference">BILL #{formatOrderNumber(tableSession.id)}</div>
           {tableSessionError ? null : sessionDetails ? (
             <div className="visit-orders">
               {sessionDetails.orders.map((order) => (
@@ -328,13 +334,26 @@ export default function CustomerOrdering() {
                     <div className="status-line" key={`${order.id}-${item.id}-${index}`}>
                       <span>{item.quantity} × {item.name}</span>
                       <strong>{formatPrice(item.quantity * item.unitPrice)}</strong>
+                      <small className="bill-unit-price">{formatPrice(item.unitPrice)} each</small>
                       {item.notes && <small className="item-note">Note: {item.notes}</small>}
                     </div>
                   ))}
                   {order.status === "cancelled" && <p className="cancelled-note">This order was cancelled and is not included in the bill.</p>}
                 </article>
               ))}
-              <div className="status-total"><span>Combined table bill</span><strong>{formatPrice(sessionDetails.total)}</strong></div>
+              <div className="status-total">
+                <span>{sessionDetails.closed_at ? "Total paid" : "Total due"}</span>
+                <strong>{formatPrice(sessionDetails.total)}</strong>
+              </div>
+              <p className="invoice-price-note">Item prices and totals are based on the cafe menu.</p>
+              <button
+                type="button"
+                className="button button-outline customer-print-button"
+                onClick={() => window.print()}
+                disabled={!sessionDetails.orders.length}
+              >
+                <Printer size={15} /> Print complete bill
+              </button>
             </div>
           ) : (
             <div className="orders-empty"><Clock3 size={20} /><strong>Loading your table visit…</strong></div>
